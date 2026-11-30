@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,14 @@ public class PasswordGetEndpointTests : IAsyncDisposable
         Assert.Equal(created.Id, result.Id);
         Assert.Equal(created.Password, result.Password);
         Assert.Equal(DateTimeKind.Utc, result.CreatedAtUtc.Kind);
+
+        var repeatedResponse = await client.GetAsync($"/passwords/{created.Id}");
+        var repeated = await repeatedResponse.Content.ReadFromJsonAsync<GetPasswordResponse>();
+
+        Assert.Equal(HttpStatusCode.OK, repeatedResponse.StatusCode);
+        Assert.NotNull(repeated);
+        Assert.Equal(created.Id, repeated.Id);
+        Assert.Equal(created.Password, repeated.Password);
     }
 
     [Fact]
@@ -45,6 +54,11 @@ public class PasswordGetEndpointTests : IAsyncDisposable
         var response = await client.GetAsync("/passwords/abc");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.False(string.IsNullOrWhiteSpace(problem.Title));
+        Assert.False(string.IsNullOrWhiteSpace(problem.Detail));
     }
 
     [Fact]
@@ -56,6 +70,11 @@ public class PasswordGetEndpointTests : IAsyncDisposable
         var response = await client.GetAsync($"/passwords/{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.False(string.IsNullOrWhiteSpace(problem.Title));
+        Assert.False(string.IsNullOrWhiteSpace(problem.Detail));
     }
 
     private async Task<WebApplicationFactory<Program>> CreateFactoryAsync()

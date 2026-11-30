@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,29 @@ public class PasswordPostEndpointTests : IAsyncDisposable
         Assert.Equal(32, body.Password.Length);
     }
 
+    [Fact]
+    public async Task TwoGenerationsReturnDifferentGuidsAsync()
+    {
+        await using var factory = await CreateFactoryAsync();
+        using var client = factory.CreateClient();
+
+        var firstResponse = await client.PostAsJsonAsync(
+            "/passwords",
+            new GeneratePasswordRequest(16));
+        var secondResponse = await client.PostAsJsonAsync(
+            "/passwords",
+            new GeneratePasswordRequest(16));
+
+        var first = await firstResponse.Content.ReadFromJsonAsync<GeneratePasswordResponse>();
+        var second = await secondResponse.Content.ReadFromJsonAsync<GeneratePasswordResponse>();
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.NotEqual(Guid.Empty, first.Id);
+        Assert.NotEqual(Guid.Empty, second.Id);
+        Assert.NotEqual(first.Id, second.Id);
+    }
+
     [Theory]
     [InlineData(8)]
     [InlineData(100)]
@@ -42,6 +66,11 @@ public class PasswordPostEndpointTests : IAsyncDisposable
         var response = await client.PostAsJsonAsync("/passwords", new GeneratePasswordRequest(length));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.False(string.IsNullOrWhiteSpace(problem.Title));
+        Assert.False(string.IsNullOrWhiteSpace(problem.Detail));
     }
 
     [Fact]
